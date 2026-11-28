@@ -48,8 +48,6 @@ class Application:
         self.editor.pack(fill="both", expand=True)
         scroll.configure(command=self.editor.yview)
         ttk.Label(frame, textvariable=self.status).pack(fill="x", pady=(10, 0))
-        root.bind("<Control-o>", lambda _event: self.open_document())
-        root.bind("<Control-s>", lambda _event: self.save())
 
     def confirm_discard(self) -> bool:
         return not self.editor.edit_modified() or messagebox.askyesno(
@@ -80,7 +78,7 @@ class Application:
 
     def run_recognition(self, source: Path) -> None:
         def report_download() -> None:
-            self.events.put(("progress", "Загрузка OCRia-nano-1…"))
+            self.events.put(("progress", "Загрузка OCRia-nano-1 и распознавание…"))
 
         try:
             markdown = recognize(source, report_download)

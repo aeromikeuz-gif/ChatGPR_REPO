@@ -23,11 +23,11 @@ py -m venv .venv
 
 ## Локальная сборка .exe
 
-Запустите команды в той же папке на Windows x64.
+Для сборки на Windows x64 нужны Visual Studio Build Tools с компонентами C++ для x64 и распространяемыми библиотеками Visual C++. Запустите команды в папке проекта.
 
 ```powershell
 .\.venv\Scripts\python.exe -m pip install pyinstaller==6.16.0
-.\.venv\Scripts\python.exe -m PyInstaller --noconfirm --onefile --windowed --collect-all liteparse --name OCR-Markdown app.py
+.\build.ps1 -Python .\.venv\Scripts\python.exe
 ```
 
 Исполняемый файл появится в `dist\OCR-Markdown.exe`. В GitHub Actions сборка также проверяет распознавание PNG и PDF с отсканированной страницей.
