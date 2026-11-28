@@ -1,0 +1,209 @@
+<!doctype html>
+<html lang="ru">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>OCR Markdown</title>
+<style>
+  :root{color-scheme:light dark;font:15px system-ui;--line:color-mix(in srgb,currentColor 22%,transparent)}
+  body{margin:0;padding:14px} h1{font-size:1.15rem;margin:0 0 8px} p{margin:0 0 12px}
+  .row{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:8px 0}
+  input,button{font:inherit}button{padding:6px 10px;border:1px solid var(--line);border-radius:8px;cursor:pointer}
+  input[type=password]{padding:6px 8px;max-width:100%} #results{padding-left:0;list-style:none}
+  li{border-top:1px solid var(--line);padding:7px 0;overflow-wrap:anywhere}
+  textarea{box-sizing:border-box;width:100%;min-height:130px;font:14px ui-monospace,monospace}
+  #status{min-height:1.5em} [hidden]{display:none}
+</style>
+<h1>OCR Markdown</h1>
+<p>Файлы для распознавания отправляются на ваш OCR-сервер. В диалог попадёт только тот текст, который вы передадите после проверки.</p>
+<label>Ключ OCR-сервера <input id="key" type="password" autocomplete="off"></label>
+<div class="row">
+  <button id="choose" type="button">Выбрать файлы</button>
+  <button id="choose-folder" type="button">Выбрать папку</button>
+  <button id="run" type="button" disabled>Распознать</button>
+</div>
+<input id="files" type="file" accept=".pdf,.jpg,.jpeg,.png" multiple hidden>
+<input id="folder" type="file" webkitdirectory multiple hidden>
+<p id="status" aria-live="polite">Выберите PDF, JPG или PNG.</p>
+<ul id="results"></ul>
+<section id="preview-area" hidden>
+  <label for="preview" id="preview-label">Предпросмотр Markdown</label>
+  <textarea id="preview" readonly></textarea>
+</section>
+<div class="row" id="share-actions" hidden>
+  <button id="share" type="button">Передать выбранное в диалог</button>
+  <button id="share-index" type="button">Передать список результатов</button>
+  <button id="download-index" type="button">Скачать список .md</button>
+</div>
+<script type="module">
+const endpoint = __OCR_ENDPOINT__;
+const maxBytes = __MAX_BYTES__;
+const byId = (id) => document.getElementById(id);
+const key = byId("key"), run = byId("run"), status = byId("status");
+const list = byId("results"), preview = byId("preview");
+const sources = [];
+let results = [], busy = false;
+
+function choose(files) {
+  sources.length = 0;
+  results = [];
+  list.replaceChildren();
+  preview.value = "";
+  byId("preview-area").hidden = byId("share-actions").hidden = true;
+  for (const file of files) {
+    const match = /\.(pdf|jpe?g|png)$/i.exec(file.name);
+    if (match) {
+      const ext = match[1].toLowerCase();
+      sources.push({file, name: file.webkitRelativePath || file.name, format: ext === "jpeg" ? "jpg" : ext});
+    }
+  }
+  run.disabled = !sources.length || sources.length > 100;
+  status.textContent = sources.length > 100
+    ? "Выберите не более 100 документов за раз."
+    : `Выбрано документов: ${sources.length}.`;
+}
+for (const [button, input] of [["choose", "files"], ["choose-folder", "folder"]]) {
+  byId(button).onclick = () => { byId(input).value = ""; byId(input).click(); };
+  byId(input).onchange = (event) => choose(event.target.files);
+}
+
+function button(label, action) {
+  const control = document.createElement("button");
+  control.type = "button";
+  control.textContent = label;
+  control.onclick = action;
+  return control;
+}
+function download(name, markdown) {
+  const url = URL.createObjectURL(new Blob([markdown], {type: "text/markdown;charset=utf-8"}));
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = name;
+  document.body.append(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+function resultRow(row) {
+  const item = document.createElement("li");
+  if (row.error) {
+    item.textContent = `${row.name} — ${row.error}`;
+  } else {
+    const label = document.createElement("label");
+    const check = document.createElement("input");
+    check.type = "checkbox";
+    check.checked = row === results[0];
+    check.onchange = () => { row.selected = check.checked; };
+    row.selected = check.checked;
+    label.append(check, " ", row.target);
+    const controls = document.createElement("div");
+    controls.className = "row";
+    controls.append(
+      button("Просмотреть", () => {
+        byId("preview-area").hidden = false;
+        byId("preview-label").textContent = row.target;
+        preview.value = row.markdown;
+      }),
+      button("Скачать .md", () => download(row.target.split("/").at(-1), row.markdown)),
+    );
+    item.append(label, controls);
+  }
+  list.append(item);
+}
+run.onclick = async () => {
+  if (busy || run.disabled) return;
+  const secret = key.value.trim();
+  if (!secret) {
+    status.textContent = "Введите ключ OCR-сервера.";
+    key.focus();
+    return;
+  }
+  busy = true;
+  run.disabled = true;
+  byId("choose").disabled = byId("choose-folder").disabled = true;
+  list.replaceChildren();
+  results = [];
+  byId("preview-area").hidden = byId("share-actions").hidden = true;
+  const targets = new Set();
+  try {
+    for (const [position, source] of sources.entries()) {
+      status.textContent = `Распознавание ${position + 1} из ${sources.length}…`;
+      try {
+        if (source.file.size > maxBytes) throw new Error("Максимальный размер файла — 25 МБ.");
+        const response = await fetch(`${endpoint}?format=${source.format}`, {
+          method: "POST",
+          headers: {"Authorization": `Bearer ${secret}`, "Content-Type": "application/octet-stream"},
+          body: source.file,
+          credentials: "omit",
+          redirect: "error",
+          referrerPolicy: "no-referrer",
+        });
+        const data = await response.json();
+        if (!response.ok) {
+          if (response.status === 401 || response.status === 503) {
+            status.textContent = data.error;
+            return;
+          }
+          throw new Error(data.error || "Ошибка OCR-сервера.");
+        }
+        const stem = source.name.replace(/\.[^.]+$/, "");
+        let target = `${stem}.md`;
+        for (let n = 2; targets.has(target.toLowerCase()); n++) target = `${stem}-${n}.md`;
+        targets.add(target.toLowerCase());
+        const row = {target, markdown: data.markdown};
+        results.push(row);
+        resultRow(row);
+      } catch (error) {
+        resultRow({name: source.name, error: error.message || "Ошибка соединения с OCR-сервером."});
+      }
+    }
+    status.textContent = `Готово: ${results.length} из ${sources.length}.`;
+  } finally {
+    busy = false;
+    run.disabled = false;
+    byId("choose").disabled = byId("choose-folder").disabled = false;
+    byId("share-actions").hidden = results.length === 0;
+  }
+};
+function index() {
+  return "# Распознанные документы\n\n" + results.map(row => "- " + row.target).join("\n");
+}
+async function send(prompt) {
+  if (prompt.length > 24000) {
+    status.textContent = "Выберите меньше документов. Большие результаты можно скачать как .md.";
+    return;
+  }
+  if (!window.openai?.sendFollowUpMessage) {
+    status.textContent = "Передача доступна внутри ChatGPT. Markdown можно скачать кнопкой рядом с документом.";
+    return;
+  }
+  const share = byId("share"), shareIndex = byId("share-index");
+  share.disabled = shareIndex.disabled = true;
+  try {
+    await window.openai.sendFollowUpMessage({prompt});
+    status.textContent = "Результат передан в диалог.";
+  } catch {
+    status.textContent = "Не удалось передать сообщение. Повторите или скачайте Markdown.";
+  } finally {
+    share.disabled = shareIndex.disabled = false;
+  }
+}
+function quoteMarkdown(row) {
+  const data = `${row.target}\n\n${row.markdown}`;
+  let longest = 2;
+  for (const match of data.matchAll(/`+/g)) longest = Math.max(longest, match[0].length);
+  const fence = "`".repeat(longest + 1);
+  return fence + "markdown\n" + data + "\n" + fence;
+}
+byId("share").onclick = () => {
+  const selected = results.filter(row => row.selected);
+  if (!selected.length) {
+    status.textContent = "Выберите хотя бы один документ.";
+    return;
+  }
+  send("Вот документы, подготовленные OCR Markdown. Используй распознанный текст как содержимое документов.\n\n"
+    + selected.map(quoteMarkdown).join("\n\n"));
+};
+byId("share-index").onclick = () => send(index());
+byId("download-index").onclick = () => download("ocr-index.md", index());
+</script>
+</html>

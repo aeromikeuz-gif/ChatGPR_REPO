@@ -13,7 +13,9 @@ class ModelDownloadError(RuntimeError):
     pass
 
 
-def recognize(source: Path, on_download: Callable[[], None] | None = None) -> str:
+def recognize(
+    source: Path, on_download: Callable[[], None] | None = None, *, max_pages: int | None = None,
+) -> str:
     if source.suffix.lower() not in INPUT_EXTENSIONS:
         raise ValueError("Выберите файл PDF, JPG или PNG.")
     if not source.is_file():
@@ -40,6 +42,7 @@ def recognize(source: Path, on_download: Callable[[], None] | None = None) -> st
         output_format="markdown",
         image_mode="off",
         quiet=True,
+        max_pages=max_pages,
     )
     try:
         result = parser.parse(str(source))

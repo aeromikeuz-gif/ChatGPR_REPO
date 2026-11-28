@@ -44,3 +44,7 @@ py -m venv .venv
 Исполняемый файл появится в `dist\OCR-Markdown.exe`. Сборка GitHub Actions проверяет размещение модели рядом с программой, распознавание PDF, PNG и JPG, создание списка путей и пакетное удаление.
 
 [LiteParse](https://github.com/run-llama/liteparse) · [OCRia-nano-1 и условия использования модели](https://huggingface.co/llamaindex/OCRia-nano-1)
+
+## Приложение внутри ChatGPT
+
+Версия для Apps SDK использует отдельный OCR-сервер и виджет выбора файлов и папок. [Инструкция по развёртыванию и подключению](ocr_apps/README.md).
