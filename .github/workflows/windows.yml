@@ -1,0 +1,45 @@
+name: Build Windows EXE
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-2025
+    timeout-minutes: 25
+    env:
+      PYTHONUTF8: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          architecture: x64
+          cache: pip
+
+      - name: Install dependencies
+        run: python -m pip install -r requirements.txt pyinstaller==6.16.0 pillow==11.3.0
+
+      - name: Run unit tests
+        run: python -m unittest discover -s tests -v
+
+      - name: Build standalone executable
+        run: >
+          python -m PyInstaller --noconfirm --onefile --windowed
+          --collect-all liteparse --name OCR-Markdown app.py
+
+      - name: Recognize a PNG and a scanned PDF
+        env:
+          LITEPARSE_MODEL_DIR: ${{ runner.temp }}\liteparse-models
+        run: python tests/windows_smoke.py dist/OCR-Markdown.exe
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: OCR-Markdown-Windows-x64
+          path: dist/OCR-Markdown.exe
+          if-no-files-found: error
