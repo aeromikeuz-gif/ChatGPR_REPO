@@ -31,9 +31,7 @@ jobs:
       - name: Build standalone executable
         run: .\build.ps1
 
-      - name: Recognize a PNG and a scanned PDF
-        env:
-          LITEPARSE_MODEL_DIR: ${{ runner.temp }}\liteparse-models
+      - name: Test portable models, batch OCR and cleanup
         run: python tests/windows_smoke.py dist/OCR-Markdown.exe
 
       - uses: actions/upload-artifact@v4
